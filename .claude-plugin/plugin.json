@@ -1,0 +1,22 @@
+{
+  "name": "seo-geo-guard",
+  "version": "1.0.0",
+  "description": "Enforce SEO and GEO eligibility while a website is being built. 26 deterministic checks for crawler access, extractability, structured data and entity consistency, plus a turn-end guard hook that refuses to end a session on a broken build.",
+  "author": {
+    "name": "TheSPX",
+    "url": "https://github.com/TheSPX"
+  },
+  "homepage": "https://github.com/TheSPX/seo-geo-guard",
+  "repository": "https://github.com/TheSPX/seo-geo-guard",
+  "license": "MIT",
+  "keywords": [
+    "seo",
+    "geo",
+    "generative-engine-optimization",
+    "ai-search",
+    "llms-txt",
+    "structured-data",
+    "schema-org",
+    "claude-code-plugin"
+  ]
+}

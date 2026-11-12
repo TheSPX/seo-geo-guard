@@ -1,0 +1,47 @@
+name: audit examples
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # The fixed example must clear the bar.
+      - name: fixed example passes
+        run: node skills/seo-geo-guard/scripts/audit.mjs skills/seo-geo-guard/examples/fixed --quiet --min-score=90
+
+      # The broken example must still fail. If this ever passes, the auditor has
+      # regressed into uselessness.
+      - name: broken example still fails
+        run: |
+          set +e
+          node skills/seo-geo-guard/scripts/audit.mjs skills/seo-geo-guard/examples/broken --quiet --min-score=90
+          code=$?
+          set -e
+          if [ "$code" -ne 1 ]; then
+            echo "expected exit 1 from the broken example, got $code"
+            exit 1
+          fi
+          echo "broken example correctly failed"
+
+      # Guard mode must exit 2 on fatal, which is what the Stop hook relies on.
+      - name: guard mode exits 2 on fatal
+        run: |
+          set +e
+          node skills/seo-geo-guard/scripts/audit.mjs skills/seo-geo-guard/examples/broken --guard --quiet
+          code=$?
+          set -e
+          if [ "$code" -ne 2 ]; then
+            echo "expected exit 2 from guard mode, got $code"
+            exit 1
+          fi
+          echo "guard mode correctly exited 2"
