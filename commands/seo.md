@@ -36,6 +36,9 @@ When installed as a standalone skill instead of a plugin, the same file lives at
 ## Rules
 
 - Read `references/geo-patterns.md` in the skill before rewriting any copy.
+- If the project cannot be fixed in this session (legacy site, too many findings), offer
+  `--baseline` instead of leaving the gate broken: snapshot the current state, then fix the
+  NEW findings only. Explain that the score still reports the truth.
 - Never claim this will get the site cited. It makes the site eligible; authority decides
   selection. Say that plainly in the report.
 - Do not add `llms.txt` or schema and call the job done — they remove ambiguity, they do not

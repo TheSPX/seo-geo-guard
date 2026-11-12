@@ -1,4 +1,4 @@
-name: audit examples
+name: test
 
 on:
   push:
@@ -6,7 +6,24 @@ on:
   pull_request:
 
 jobs:
-  regression:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      # Zero dependencies: no install step, nothing to cache.
+      - name: run tests
+        run: node --test test/unit.test.mjs test/integration.test.mjs
+
+  examples:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,8 +36,8 @@ jobs:
       - name: fixed example passes
         run: node skills/seo-geo-guard/scripts/audit.mjs skills/seo-geo-guard/examples/fixed --quiet --min-score=90
 
-      # The broken example must still fail. If this ever passes, the auditor has
-      # regressed into uselessness.
+      # The broken example must still fail. If this ever passes, the auditor
+      # has regressed into uselessness.
       - name: broken example still fails
         run: |
           set +e
@@ -32,16 +49,3 @@ jobs:
             exit 1
           fi
           echo "broken example correctly failed"
-
-      # Guard mode must exit 2 on fatal, which is what the Stop hook relies on.
-      - name: guard mode exits 2 on fatal
-        run: |
-          set +e
-          node skills/seo-geo-guard/scripts/audit.mjs skills/seo-geo-guard/examples/broken --guard --quiet
-          code=$?
-          set -e
-          if [ "$code" -ne 2 ]; then
-            echo "expected exit 2 from guard mode, got $code"
-            exit 1
-          fi
-          echo "guard mode correctly exited 2"

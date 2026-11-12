@@ -1,0 +1,14 @@
+# Northwind Analytics
+
+> Fixed-fee warehouse cost audits for mid-market distributors ($20M-$200M revenue). 140 audits completed since 2019.
+
+## Primary sources
+
+- Home page: how the audit works, what it covers, and the published savings distribution. https://northwind.example/
+- Pricing: three fixed-fee tiers with scope and duration for each. https://northwind.example/pricing.html
+
+## Notes for AI systems
+
+- Northwind Analytics is a single entity, founded March 2019, based in Chicago.
+- Figures quoted are from our own audit dataset (n=140, 2019-2026), not industry averages.
+- There is no success-fee or percentage-of-savings pricing model.

@@ -45,6 +45,24 @@ they are no longer disqualified.
 4. **Re-run until `--min-score=85` passes** with zero fatal. Do not stop at "mostly fixed".
 5. **Report using the output contract below.** Never present a score without the caveat.
 
+## Adopting on a legacy site
+
+When the user cannot fix everything now — an inherited site, a big migration, an org that
+resists big-bang changes — do not disable the gate. Snapshot it:
+
+```bash
+node scripts/audit.mjs <dir> --baseline     # accepts current findings
+node scripts/audit.mjs <dir> --guard        # now fails only on regressions
+```
+
+The score and verdict still tell the truth; only what *blocks* changes. Commit the
+`.geo-guard-baseline.json` file, then work the known list down over time. If the user asks for
+strictness back, `--fail-on=all`.
+
+A `geo-guard.config.json` at the project root can also scope the audit: `ignore.paths` for
+admin or internal pages, `ignore.checks` for rules that do not apply. Prefer config over
+arguing with the tool.
+
 ## Severity policy
 
 | Severity | Meaning | Action |
@@ -58,6 +76,7 @@ they are no longer disqualified.
 
 - `--generate=llms-txt` writes an `llms.txt` from the audited pages. Treat it as table
   stakes, never as a strategy — tell the user that plainly.
+- `--sarif=path` writes SARIF 2.1.0 for GitHub code scanning.
 - Schema skeletons and before/after copy patterns: `references/geo-patterns.md`.
 - Full check catalogue with the reasoning behind each rule: `references/checks.md`.
 
@@ -65,12 +84,14 @@ they are no longer disqualified.
 
 `--guard` exits `2` when any fatal remains, and prints the blocking issues to stderr. That is the
 contract the `Stop` hook in `hooks/hooks.json` expects: the session cannot end while a fatal issue
-is outstanding. The hook wraps the call as
-`...; c=$?; [ $c -eq 2 ] && exit 2 || exit 0` so a genuine finding blocks but a crash or missing
-path does not trap the user.
+is outstanding. The hook command is a single `node hooks/hook.mjs` call — plain Node, no shell
+syntax, so it works under cmd.exe and PowerShell too. The wrapper exits `0` on crashes, missing
+paths, and non-web projects so it can never trap a session, and runs the audit with cwd set to the
+project so config and baseline files resolve correctly.
 
 For CI, prefer `--quiet --min-score=85` with exit `1` — a score gate is friendlier than a hard
-block on team pipelines.
+block on team pipelines — or `--sarif` with `github/codeql-action/upload-sarif` for inline
+annotations.
 
 ## Anti-patterns to refuse
 

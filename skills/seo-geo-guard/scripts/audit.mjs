@@ -1,21 +1,34 @@
 #!/usr/bin/env node
 /**
- * seo-geo-guard / audit.mjs
+ * seo-geo-guard / audit.mjs — v1.1.0
  *
- * Deterministic SEO + GEO eligibility audit. Zero dependencies.
+ * Deterministic SEO + GEO eligibility audit. Zero dependencies. Node 18+.
  *
  * Usage:
  *   node audit.mjs <dir|url> [options]
  *
  * Options:
- *   --json              machine-readable output
- *   --quiet             only print failures (CI / hook friendly)
- *   --min-score=<n>     exit 1 if score below n (default 80)
- *   --guard             exit 2 on any fatal (for Claude Code hooks)
- *   --max-pages=<n>     cap pages audited from a URL or sitemap (default 25)
- *   --generate=llms-txt write llms.txt from the audited pages
+ *   --json                machine-readable output
+ *   --quiet               only print failures (CI / hook friendly)
+ *   --min-score=<n>       exit 1 if score below n (default 80)
+ *   --guard               exit 2 on fatal — the hook contract
+ *   --max-pages=<n>       cap pages audited from a URL or sitemap (default 25)
+ *   --generate=llms-txt   write llms.txt from the audited pages
+ *   --sarif=<path>        write SARIF 2.1.0 output for GitHub code scanning
+ *   --baseline            record current failures as the accepted baseline
+ *   --fail-on=new|all     with a baseline: fail only on new issues (default new)
+ *   --config=<path>       explicit config file (default: auto-discovered)
+ *   --help / --version
  *
- * Exit codes: 0 = pass, 1 = score below --min-score, 2 = fatal failure in --guard mode
+ * Exit codes: 0 = pass, 1 = gate failure (score/new issues), 2 = fatal in --guard mode
+ *
+ * Config file (geo-guard.config.json, discovered at the target or cwd):
+ *   { "minScore": 85,
+ *     "maxPages": 50,
+ *     "ignore": { "checks": ["page.thin"], "paths": ["/admin"] } }
+ *
+ * Baseline file (.geo-guard-baseline.json, written to cwd by --baseline):
+ *   snapshots the current set of failures so CI only blocks on regressions.
  *
  * Scope: this audits ELIGIBILITY (can a model find, parse, trust and quote you).
  * It cannot audit AUTHORITY (will a model choose you over a competitor).
@@ -24,6 +37,13 @@
 import { readFile, writeFile, readdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const VERSION = '1.1.0';
+const TOOL_URI = 'https://github.com/TheSPX/seo-geo-guard';
+const BASELINE_FILE = '.geo-guard-baseline.json';
+const CONFIG_FILE = 'geo-guard.config.json';
+const FETCH_TIMEOUT_MS = 15000;
 
 const SEV = { fatal: 40, major: 20, minor: 8, info: 2 };
 const AI_CRAWLERS = [
@@ -38,26 +58,29 @@ const SKIP_DIRS = new Set([
   '.vercel', '.svelte-kit', 'coverage', '.claude',
 ]);
 
-const args = process.argv.slice(2);
-const opts = {
-  target: args.find((a) => !a.startsWith('--')),
-  json: args.includes('--json'),
-  quiet: args.includes('--quiet'),
-  guard: args.includes('--guard'),
-  minScore: num(args.find((a) => a.startsWith('--min-score=')), 80),
-  maxPages: num(args.find((a) => a.startsWith('--max-pages=')), 25),
-  generate: args.find((a) => a.startsWith('--generate='))?.split('=')[1],
+/* Options are module-level so every function can read them, but the CLI parse
+ * only happens when this file is executed directly. Importing the module (for
+ * tests) leaves the defaults in place and runs nothing. */
+let opts = {
+  target: null,
+  json: false,
+  quiet: false,
+  guard: false,
+  minScore: 80,
+  maxPages: 25,
+  generate: undefined,
+  sarif: undefined,
+  baseline: false,
+  failOn: null,
+  config: undefined,
+  help: false,
+  version: false,
 };
 
 function num(flag, fallback) {
   if (!flag) return fallback;
   const v = Number(flag.split('=')[1]);
   return Number.isFinite(v) ? v : fallback;
-}
-
-if (!opts.target) {
-  console.error('usage: node audit.mjs <dir|url> [--json] [--quiet] [--guard] [--min-score=80]');
-  process.exit(1);
 }
 
 /* ------------------------------------------------------------------ results */
@@ -71,6 +94,9 @@ function fail(id, severity, title, detail, fix) {
 }
 function pass(id, severity, title, detail) {
   check(id, severity, title, true, detail);
+}
+function resetResults() {
+  results.length = 0;
 }
 
 /* ------------------------------------------------------------------ helpers */
@@ -293,13 +319,20 @@ async function loadFromUrl(base) {
   };
   const get = async (u) => {
     try {
-      const r = await fetch(u, { headers: { 'user-agent': 'seo-geo-guard/1.0' } });
+      const r = await fetch(u, {
+        headers: { 'user-agent': `seo-geo-guard/${VERSION}` },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
       return r.ok ? await r.text() : null;
     } catch {
       return null;
     }
   };
-  let sitemap = await get(root + '/sitemap.xml');
+  const [sitemap, robots, llmsTxt] = await Promise.all([
+    get(root + '/sitemap.xml'),
+    get(root + '/robots.txt'),
+    get(root + '/llms.txt'),
+  ]);
   let urls = [];
   if (sitemap) {
     urls = [...sitemap.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1]);
@@ -311,18 +344,11 @@ async function loadFromUrl(base) {
   if (!urls.length) urls = [root + '/'];
   urls = urls.map(localise).slice(0, opts.maxPages);
 
-  const pages = [];
-  for (const u of urls) {
+  const fetched = await Promise.all(urls.map(async (u) => {
     const html = await get(u);
-    if (html) pages.push({ url: u, file: u, html });
-  }
-  return {
-    mode: 'url',
-    pages,
-    robots: await get(root + '/robots.txt'),
-    sitemap,
-    llmsTxt: await get(root + '/llms.txt'),
-  };
+    return html ? { url: u, file: u, html } : null;
+  }));
+  return { mode: 'url', pages: fetched.filter(Boolean), robots, sitemap, llmsTxt };
 }
 
 /* ------------------------------------------------------------------ audit */
@@ -554,6 +580,15 @@ function auditSite(site) {
       pass(`page.dates:${label}`, 'minor', 'Visible date', '');
     }
 
+    const mountOnly = /<div[^>]+id=["'](root|app|__next|__nuxt|q-app)["']/i.test(h);
+    if (mountOnly && ws.length < 60) {
+      fail(`page.ssr:${label}`, 'major', 'Content without JavaScript',
+        `${label} ships ${ws.length} words of static HTML and mounts a client-side app.`,
+        'Serve rendered HTML. AI crawlers and search bots largely do not execute JavaScript, so a JS-only page is effectively empty to them — prerender, SSG, or SSR the route.');
+    } else if (mountOnly && ws.length >= 60) {
+      pass(`page.ssr:${label}`, 'major', 'Content without JavaScript', 'JS app with meaningful static content');
+    }
+
     if (ws.length < 300) {
       fail(`page.thin:${label}`, 'info', 'Substantive body copy', `${label}: ${ws.length} words.`,
         'Thin pages rarely get cited. Either deepen the page or consolidate it into a page that can carry the topic.');
@@ -628,16 +663,22 @@ function summarize() {
   };
 }
 
-function printReport(site, sum) {
+function printReport(site, sum, baselineState) {
   const show = opts.quiet ? results.filter((r) => !r.passed) : results;
   const tag = (r) => (r.passed ? '    PASS' : `  ${({ fatal: 'FATAL', major: ' FAIL', minor: ' WARN', info: ' INFO' })[r.severity]}`);
   for (const r of show) {
-    console.log(`${tag(r)}  ${r.title}${r.detail ? `  — ${r.detail}` : ''}`);
+    const known = !r.passed && baselineState && r.known ? '  [known]' : '';
+    console.log(`${tag(r)}  ${r.title}${r.detail ? `  — ${r.detail}` : ''}${known}`);
     if (!r.passed && r.fix) console.log(`          fix: ${r.fix}`);
   }
   if (!opts.quiet) console.log('');
+  let baselineNote = '';
+  if (baselineState) {
+    const nf = baselineState.newFailures.length;
+    baselineNote = ` · ${nf} new, ${baselineState.knownFailures.length} known (baseline)`;
+  }
   console.log(`score ${sum.score}/100 · ${sum.passed}/${sum.checks} checks passed · ` +
-    `${sum.bySeverity.fatal} fatal, ${sum.bySeverity.major} major, ${sum.bySeverity.minor} minor, ${sum.bySeverity.info} info`);
+    `${sum.bySeverity.fatal} fatal, ${sum.bySeverity.major} major, ${sum.bySeverity.minor} minor, ${sum.bySeverity.info} info${baselineNote}`);
   const verdict =
     sum.bySeverity.fatal > 0 ? 'INELIGIBLE — fatal issues mean AI engines cannot reach or parse you.'
       : sum.score >= 90 ? 'Strong eligibility. Now compete on authority.'
@@ -661,11 +702,161 @@ async function generateLlmsTxt(site) {
     lines.push(`- [${t || p.url}](${p.url})${d ? `: ${d}` : ''}`);
   }
   const out = lines.join('\n') + '\n';
-  const dest = opts.mode === 'url'
+  const dest = site.mode === 'url'
     ? 'llms.txt'
     : path.join(path.dirname(site.sitemapPath || path.join(opts.target, 'x')), 'llms.txt');
   await writeFile(dest, out, 'utf8');
   console.log(`\nwrote ${dest} (${site.pages.length} entries)`);
+}
+
+/* ------------------------------------------------------------------ SARIF */
+
+function buildSarif() {
+  const failures = results.filter((r) => !r.passed);
+  const ruleOf = (id) => id.includes(':') ? id.split(':')[0] : id;
+  const locOf = (id) => (id.includes(':') ? id.slice(id.indexOf(':') + 1) : 'site');
+  const levelOf = (sev) => (sev === 'fatal' || sev === 'major' ? 'error' : sev === 'minor' ? 'warning' : 'note');
+  const titleByRule = new Map();
+  for (const r of results) {
+    const rule = ruleOf(r.id);
+    if (!titleByRule.has(rule)) titleByRule.set(rule, r.title);
+  }
+  const ruleIds = [...new Set(failures.map((r) => ruleOf(r.id)))];
+  return {
+    $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
+    version: '2.1.0',
+    runs: [{
+      tool: {
+        driver: {
+          name: 'seo-geo-guard',
+          version: VERSION,
+          informationUri: TOOL_URI,
+          rules: ruleIds.map((id) => ({
+            id,
+            name: id,
+            shortDescription: { text: titleByRule.get(id) || id },
+          })),
+        },
+      },
+      results: failures.map((r) => ({
+        ruleId: ruleOf(r.id),
+        level: levelOf(r.severity),
+        message: {
+          text: `${r.title}: ${r.detail || ''}${r.fix ? ` Fix: ${r.fix}` : ''}`,
+        },
+        locations: [{
+          physicalLocation: { artifactLocation: { uri: locOf(r.id) } },
+        }],
+      })),
+    }],
+  };
+}
+
+/* ------------------------------------------------------------------ config + baseline */
+
+function matchesCheckRule(id, rule) {
+  return id === rule || id.startsWith(rule + ':');
+}
+
+async function loadConfig(inputTarget) {
+  const candidates = [];
+  if (opts.config) {
+    candidates.push(path.resolve(opts.config));
+  } else {
+    candidates.push(path.join(inputTarget, CONFIG_FILE));
+    candidates.push(path.join(process.cwd(), CONFIG_FILE));
+  }
+  for (const c of candidates) {
+    let raw;
+    try {
+      raw = await readFile(c, 'utf8');
+    } catch {
+      continue;
+    }
+    let cfg;
+    try {
+      cfg = JSON.parse(raw);
+    } catch {
+      console.error(`config: ${c} is not valid JSON — ignoring it`);
+      continue;
+    }
+    const known = new Set(['minScore', 'maxPages', 'ignore']);
+    const unknown = Object.keys(cfg).filter((k) => !known.has(k));
+    if (unknown.length) {
+      console.error(`config: ignoring unknown keys in ${c}: ${unknown.join(', ')}`);
+    }
+    return { path: c, cfg };
+  }
+  return null;
+}
+
+function applyConfig(loaded) {
+  const { cfg } = loaded;
+  const applied = [];
+  if (Number.isFinite(cfg.minScore)) {
+    opts.minScore = cfg.minScore;
+    applied.push(`minScore=${cfg.minScore}`);
+  }
+  if (Number.isFinite(cfg.maxPages)) {
+    opts.maxPages = cfg.maxPages;
+    applied.push(`maxPages=${cfg.maxPages}`);
+  }
+  return applied;
+}
+
+function filterPages(site, ignorePaths) {
+  if (!ignorePaths?.length) return 0;
+  const norm = (s) => (s.startsWith('/') ? s : '/' + s);
+  const before = site.pages.length;
+  site.pages = site.pages.filter((p) => {
+    const u = p.url.startsWith('/') ? p.url : '/' + new URL(p.url).pathname;
+    return !ignorePaths.some((ip) => u.startsWith(norm(ip)));
+  });
+  return before - site.pages.length;
+}
+
+function filterResults(ignoreChecks) {
+  if (!ignoreChecks?.length) return 0;
+  const before = results.length;
+  for (let i = results.length - 1; i >= 0; i--) {
+    if (ignoreChecks.some((rule) => matchesCheckRule(results[i].id, rule))) results.splice(i, 1);
+  }
+  return before - results.length;
+}
+
+async function readBaseline() {
+  const file = path.join(process.cwd(), BASELINE_FILE);
+  if (!existsSync(file)) return null;
+  try {
+    const data = JSON.parse(await readFile(file, 'utf8'));
+    if (Array.isArray(data?.known)) return data;
+  } catch {
+    /* corrupt baseline: treat as absent rather than crash */
+  }
+  return null;
+}
+
+function markBaseline(sum, baseline) {
+  for (const f of sum.failures) {
+    f.known = baseline.known.includes(f.id);
+  }
+  return {
+    knownFailures: sum.failures.filter((f) => f.known),
+    newFailures: sum.failures.filter((f) => !f.known),
+  };
+}
+
+async function writeBaseline(sum) {
+  const file = path.join(process.cwd(), BASELINE_FILE);
+  await writeFile(file, JSON.stringify({
+    version: 1,
+    tool: `seo-geo-guard ${VERSION}`,
+    created: new Date().toISOString(),
+    target: opts.target,
+    known: sum.failures.map((f) => f.id),
+  }, null, 2) + '\n', 'utf8');
+  console.log(`baseline written: ${file} (${sum.failures.length} accepted findings)`);
+  console.log('Subsequent runs fail only on findings that are not in the baseline.');
 }
 
 /* ------------------------------------------------------------------ target */
@@ -759,49 +950,171 @@ async function resolveTarget(input) {
 
 /* ------------------------------------------------------------------ main */
 
-const isUrl = /^https?:\/\//i.test(opts.target);
-if (!isUrl) {
-  const s = await stat(opts.target).catch(() => null);
-  if (!s || !s.isDirectory()) {
-    console.error(`not a directory or URL: ${opts.target}`);
+function printHelp() {
+  console.log(`seo-geo-guard ${VERSION} — SEO + GEO eligibility auditor
+
+usage: node audit.mjs <dir|url> [options]
+
+options:
+  --json                machine-readable output
+  --quiet               print failures only (CI / hook friendly)
+  --min-score=<n>       exit 1 if score below n (default 80)
+  --guard               exit 2 on any fatal failure — the hook contract
+  --max-pages=<n>       cap pages audited in URL mode (default 25)
+  --generate=llms-txt   write llms.txt from the audited pages
+  --sarif=<path>        write SARIF 2.1.0 for GitHub code scanning
+  --baseline            record current failures as the accepted baseline
+  --fail-on=new|all     with a baseline, fail only on new findings (default new)
+  --config=<path>       explicit geo-guard.config.json (auto-discovered otherwise)
+
+config (geo-guard.config.json):
+  { "minScore": 85, "maxPages": 50,
+    "ignore": { "checks": ["page.thin"], "paths": ["/admin"] } }
+
+exit codes: 0 pass · 1 gate failure · 2 fatal in guard mode`);
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  opts = {
+    ...opts,
+    target: args.find((a) => !a.startsWith('--')),
+    json: args.includes('--json'),
+    quiet: args.includes('--quiet'),
+    guard: args.includes('--guard'),
+    minScore: num(args.find((a) => a.startsWith('--min-score=')), 80),
+    maxPages: num(args.find((a) => a.startsWith('--max-pages=')), 25),
+    generate: args.find((a) => a.startsWith('--generate='))?.split('=')[1],
+    sarif: args.find((a) => a.startsWith('--sarif='))?.split('=')[1],
+    baseline: args.includes('--baseline'),
+    failOn: args.find((a) => a.startsWith('--fail-on='))?.split('=')[1] || null,
+    config: args.find((a) => a.startsWith('--config='))?.split('=')[1],
+    help: args.includes('--help') || args.includes('-h'),
+    version: args.includes('--version') || args.includes('-v'),
+  };
+
+  if (opts.help) { printHelp(); return; }
+  if (opts.version) { console.log(`seo-geo-guard ${VERSION}`); return; }
+  if (!opts.target) { printHelp(); process.exitCode = 1; return; }
+
+  const inputTarget = opts.target;
+  const isUrl = /^https?:\/\//i.test(opts.target);
+  if (!isUrl) {
+    const s = await stat(opts.target).catch(() => null);
+    if (!s || !s.isDirectory()) {
+      console.error(`not a directory or URL: ${opts.target}`);
+      process.exit(1);
+    }
+    const resolved = await resolveTarget(opts.target);
+    if (resolved.error) {
+      console.error(resolved.error);
+      process.exit(1);
+    }
+    if (resolved.note && !opts.json && !opts.quiet) console.log(resolved.note + '\n');
+    opts.target = resolved.dir;
+  }
+
+  const loadedCfg = await loadConfig(isUrl ? process.cwd() : inputTarget);
+  let ignoredChecks = [];
+  let ignoredPages = 0;
+  const notes = [];
+  if (loadedCfg) {
+    notes.push(applyConfig(loadedCfg).join(', '));
+    ignoredChecks = Array.isArray(loadedCfg.cfg.ignore?.checks) ? loadedCfg.cfg.ignore.checks.filter((c) => typeof c === 'string') : [];
+    if (!Array.isArray(ignoredChecks)) ignoredChecks = [];
+    const ignorePaths = Array.isArray(loadedCfg.cfg.ignore?.paths) ? loadedCfg.cfg.ignore.paths.filter((p) => typeof p === 'string') : [];
+    notes.push(`ignoring checks: ${ignoredChecks.join(', ') || 'none'}`);
+    notes.push(`ignoring paths: ${ignorePaths.join(', ') || 'none'}`);
+    opts._pendingPaths = ignorePaths;
+    if (!opts.json && !opts.quiet) {
+      console.log(`config: ${path.basename(loadedCfg.path)}${notes.length ? ' — ' + notes.filter(Boolean).join('; ') : ''}`);
+    }
+  }
+
+  const site = isUrl ? await loadFromUrl(opts.target) : await loadFromDir(opts.target);
+  ignoredPages = filterPages(site, opts._pendingPaths);
+
+  auditSite(site);
+  filterResults(ignoredChecks);
+  const sum = summarize();
+
+  let baselineState = null;
+  if (opts.baseline) {
+    await writeBaseline(sum);
+    process.exit(0);
+  }
+  const baseline = await readBaseline();
+  if (baseline) {
+    baselineState = markBaseline(sum, baseline);
+  }
+
+  if (opts.json) {
+    console.log(JSON.stringify({
+      target: opts.target,
+      mode: site.mode,
+      pages: site.pages.length,
+      score: sum.score,
+      checks: sum.checks,
+      passed: sum.passed,
+      bySeverity: sum.bySeverity,
+      baseline: baselineState
+        ? { known: baselineState.knownFailures.length, new: baselineState.newFailures.length }
+        : null,
+      config: loadedCfg ? { file: path.basename(loadedCfg.path), ignoredChecks, ignoredPages } : null,
+      results,
+    }, null, 2));
+  } else {
+    printReport(site, sum, baselineState);
+  }
+
+  if (opts.sarif) {
+    await writeFile(path.resolve(opts.sarif), JSON.stringify(buildSarif(), null, 2) + '\n', 'utf8');
+    if (!opts.quiet) console.log(`\nwrote SARIF: ${path.resolve(opts.sarif)}`);
+  }
+
+  if (opts.generate === 'llms-txt') await generateLlmsTxt(site);
+
+  const failOn = opts.failOn || (baselineState ? 'new' : 'all');
+  if (failOn !== 'new' && failOn !== 'all') {
+    console.error(`invalid --fail-on value: ${failOn} (use new|all)`);
     process.exit(1);
   }
-  const resolved = await resolveTarget(opts.target);
-  if (resolved.error) {
-    console.error(resolved.error);
-    process.exit(1);
+
+  const activeFailures = failOn === 'new' && baselineState ? baselineState.newFailures : sum.failures;
+  const activeFatal = activeFailures.filter((r) => r.severity === 'fatal').length;
+
+  if (opts.guard && activeFatal > 0) {
+    const lines = activeFailures
+      .filter((r) => r.severity === 'fatal' || r.severity === 'major')
+      .map((r) => `${r.severity.toUpperCase()}${r.known ? ' (known)' : ''}: ${r.title} — ${r.detail}${r.fix ? `\n  fix: ${r.fix}` : ''}`);
+    console.error('\nseo-geo-guard blocked this change — SEO/GEO eligibility failures:\n' + lines.join('\n'));
+    process.exit(2);
   }
-  if (resolved.note && !opts.json && !opts.quiet) console.log(resolved.note + '\n');
-  opts.target = resolved.dir;
+
+  if (failOn === 'new' && baselineState) {
+    if (baselineState.newFailures.length > 0) process.exit(1);
+    process.exit(0);
+  }
+
+  if (sum.score < opts.minScore) process.exit(1);
+  process.exit(0);
 }
 
-const site = isUrl ? await loadFromUrl(opts.target) : await loadFromDir(opts.target);
-auditSite(site);
-const sum = summarize();
-
-if (opts.json) {
-  console.log(JSON.stringify({
-    target: opts.target,
-    mode: site.mode,
-    pages: site.pages.length,
-    score: sum.score,
-    checks: sum.checks,
-    passed: sum.passed,
-    bySeverity: sum.bySeverity,
-    results,
-  }, null, 2));
-} else {
-  printReport(site, sum);
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  main().catch((err) => {
+    console.error(String(err?.message || err));
+    process.exit(1);
+  });
 }
 
-if (opts.generate === 'llms-txt') await generateLlmsTxt(site);
-
-if (opts.guard && sum.bySeverity.fatal > 0) {
-  const lines = sum.failures
-    .filter((r) => r.severity === 'fatal' || r.severity === 'major')
-    .map((r) => `${r.severity.toUpperCase()}: ${r.title} — ${r.detail}${r.fix ? `\n  fix: ${r.fix}` : ''}`);
-  console.error('\nseo-geo-guard blocked this change — SEO/GEO eligibility failures:\n' + lines.join('\n'));
-  process.exit(2);
-}
-if (sum.score < opts.minScore) process.exit(1);
-process.exit(0);
+/* Exposed for the test suite. Importing this module never runs the audit. */
+export {
+  VERSION, SEV, AI_CRAWLERS, FRAMEWORKS,
+  decodeEntities, visibleText, words, paragraphs, headings, meta, title, linkTag,
+  jsonLd, jsonLdTypes, isQuestion, findOrgName,
+  parseRobots, botBlocked, walk, findRootFile,
+  detectFramework, resolveTarget, hasHtml,
+  auditSite, summarize, resetResults, buildSarif, results,
+  matchesCheckRule, filterPages, filterResults,
+};

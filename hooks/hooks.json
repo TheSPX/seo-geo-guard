@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PLUGIN_ROOT/skills/seo-geo-guard/scripts/audit.mjs\" \"${CLAUDE_PROJECT_DIR:-.}\" --guard --quiet; c=$?; [ $c -eq 2 ] && exit 2 || exit 0"
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/hooks/hook.mjs\""
           }
         ]
       }

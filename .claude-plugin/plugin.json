@@ -1,6 +1,6 @@
 {
   "name": "seo-geo-guard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Enforce SEO and GEO eligibility while a website is being built. 26 deterministic checks for crawler access, extractability, structured data and entity consistency, plus a turn-end guard hook that refuses to end a session on a broken build.",
   "author": {
     "name": "TheSPX",

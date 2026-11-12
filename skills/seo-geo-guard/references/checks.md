@@ -32,6 +32,7 @@ learning — the rule is downstream of a mechanism, and the mechanism is what ch
 | `page.alt` | minor | All images have alt | Multimodal retrieval reads alt text. |
 | `page.og` | minor | `og:title` + `og:image` | What chat surfaces and social cards render when your link is shared. |
 | `page.schema` | major | Valid JSON-LD present | Removes ambiguity about who you are. Does **not** earn citations by itself. |
+| `page.ssr` | major | Mount-point pages ship real static HTML | A `#root`/`#__next` page with under 60 words of server-rendered text is effectively empty to crawlers that do not execute JavaScript. |
 | `page.dates` | minor | Visible date + `dateModified` | Undated content is treated as stale on fast-moving topics. |
 | `page.thin` | info | ≥300 words of body copy | Thin pages rarely get cited. Consolidate rather than pad. |
 
