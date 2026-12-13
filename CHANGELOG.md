@@ -22,6 +22,10 @@ All notable changes to this project are documented here. The format follows
   cases (shared groups, case-insensitivity, partial and empty `Disallow`),
   truncated JSON-LD, and URL-mode warning behaviour.
 - Pixel-art animated README.
+- Open-source readiness: `SECURITY.md`, `CONTRIBUTING.md`, issue and pull request
+  templates, Dependabot for GitHub Actions, `bugs` URL, read-only workflow permissions.
+- Removed an unsourced "roughly 40% of sites" statistic from the README; linked the
+  Princeton GEO paper (arXiv:2311.09735) in the credits.
 
 ### Changed
 

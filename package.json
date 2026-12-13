@@ -5,6 +5,9 @@
   "author": "TheSPX (https://github.com/TheSPX)",
   "license": "MIT",
   "homepage": "https://github.com/TheSPX/seo-geo-guard",
+  "bugs": {
+    "url": "https://github.com/TheSPX/seo-geo-guard/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/TheSPX/seo-geo-guard.git"

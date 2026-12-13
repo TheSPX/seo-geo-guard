@@ -1,0 +1,25 @@
+name: Rule proposal
+description: Suggest a new check or a change to an existing one
+labels: [rule]
+body:
+  - type: textarea
+    id: rule
+    attributes:
+      label: What should be checked, and how?
+      description: It must be deterministic. "Is a page well written" is not; "is the first paragraph under 70 words" is.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it affect crawling, extraction or citation eligibility?
+      description: Link a source if you have one.
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Suggested severity
+      options: [fatal, major, minor, info]
+    validations:
+      required: true

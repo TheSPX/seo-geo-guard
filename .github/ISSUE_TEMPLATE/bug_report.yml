@@ -1,0 +1,37 @@
+name: Bug report
+description: A check gives a wrong result, the CLI crashes, or the hook misbehaves
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `seo-geo-guard --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      options: [CLI, Stop hook, /seo command, CI / SARIF, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: The command you ran and the smallest HTML or robots.txt that triggers it. Please do not paste secrets or private URLs.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Node version and OS
+      placeholder: Node 22, Windows 11

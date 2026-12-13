@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/TheSPX/seo-geo-guard/actions/workflows/audit.yml"><img alt="tests" src="https://github.com/TheSPX/seo-geo-guard/actions/workflows/audit.yml/badge.svg"/></a>
   <img alt="version" src="https://img.shields.io/badge/version-2.1.0-4cc9f0?style=flat-square&labelColor=0d1021"/>
   <img alt="rules" src="https://img.shields.io/badge/rules-27-3ddc84?style=flat-square&labelColor=0d1021"/>
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-0-7b5cff?style=flat-square&labelColor=0d1021"/>
@@ -46,7 +47,8 @@ The honest split matters more than the tool.
 
 So: **eligibility can be enforced. Citations cannot be guaranteed.** Anyone selling guaranteed
 AI citations is selling something that does not exist. What you *can* guarantee is that you are
-no longer disqualified, and roughly 40% of sites currently are, usually by accident.
+no longer disqualified, which usually happens by accident: a forgotten `Disallow: /`, a CDN that
+blocks AI crawlers by default, a `noindex` left over from staging.
 
 <img src="assets/divider.svg" alt="" width="100%"/>
 
@@ -285,6 +287,8 @@ scripts/build-readme-assets.py                 regenerates assets/*.svg (stdlib 
 assets/                                        README pixel art (generated)
 package.json                                   npm bin + scripts
 CHANGELOG.md                                   release history
+SECURITY.md  CONTRIBUTING.md                   disclosure policy, how to contribute
+.github/                                       CI, issue and PR templates, Dependabot
 ```
 
 ## Limits
@@ -298,9 +302,14 @@ per engine, the part of the job that remains a programme, not a script.
 Built and maintained by **[TheSPX](https://github.com/TheSPX)**.
 
 The rules encode published findings on how retrieval and citation actually work, including the
-Princeton GEO study on statistics density, field-experiment data on AI Overview click loss, and
+Princeton GEO study on statistics density ([arXiv:2311.09735](https://arxiv.org/abs/2311.09735)), field-experiment data on AI Overview click loss, and
 the observed drift of citation selection away from pure ranking position. Sources are named inline
 in `references/checks.md` where a rule depends on one.
+
+## Contributing and security
+
+Rule proposals and bug reports are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Report
+security issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
