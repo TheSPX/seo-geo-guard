@@ -243,3 +243,36 @@ test('buildSarif produces valid structure from audit results', () => {
   assert.ok(fatal.locations[0].physicalLocation.artifactLocation.uri);
   resetResults();
 });
+
+/* ---------------------------------------------------------------- parser edge cases */
+
+test('botBlocked: several agents sharing one group are all blocked', () => {
+  const g = parseRobots('User-agent: GPTBot\nUser-agent: ClaudeBot\nDisallow: /\n\nUser-agent: *\nAllow: /');
+  assert.equal(botBlocked(g, 'GPTBot'), true);
+  assert.equal(botBlocked(g, 'ClaudeBot'), true);
+  assert.equal(botBlocked(g, 'PerplexityBot'), false);
+});
+
+test('botBlocked: agent names and directives are case-insensitive, comments ignored', () => {
+  const g = parseRobots('# note\nUSER-AGENT: gptbot # inline\nDISALLOW: /*');
+  assert.equal(botBlocked(g, 'GPTBot'), true);
+});
+
+test('botBlocked: a partial Disallow does not count as a blanket block', () => {
+  const g = parseRobots('User-agent: *\nDisallow: /admin/\nDisallow: /tmp');
+  assert.equal(botBlocked(g, 'GPTBot'), false);
+});
+
+test('botBlocked: an empty Disallow allows everything', () => {
+  const g = parseRobots('User-agent: *\nDisallow:');
+  assert.equal(botBlocked(g, 'Bingbot'), false);
+});
+
+test('jsonLd survives truncated and empty blocks without throwing', () => {
+  const html = '<script type="application/ld+json">{"@type": "Organ</script>' +
+    '<script type="application/ld+json"></script>' +
+    '<script type="application/ld+json">{"@type":"Organization","name":"X"}</script>';
+  const blocks = jsonLd(html);
+  assert.equal(blocks.filter((b) => b.__invalid !== undefined).length, 2);
+  assert.ok(blocks.some((b) => b['@type'] === 'Organization'));
+});

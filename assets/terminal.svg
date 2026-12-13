@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 350" width="960" height="350" role="img" aria-label="terminal output of seo-geo-guard run on the broken example site: two fatal findings, score 24 of 100" shape-rendering="crispEdges">
+<title>terminal output of seo-geo-guard run on the broken example site: two fatal findings, score 24 of 100</title>
+<defs></defs>
+<style>
+
+text{font-family:ui-monospace,'Cascadia Mono',SFMono-Regular,Menlo,Consolas,monospace}
+.bob{animation:bob .5s steps(1,end) infinite}
+@keyframes bob{0%{transform:translateY(0)}50%{transform:translateY(-3px)}100%{transform:translateY(0)}}
+.tw1{animation:tw 2.4s steps(1,end) infinite}
+.tw2{animation:tw 3.1s steps(1,end) infinite}
+.tw3{animation:tw 1.7s steps(1,end) infinite}
+@keyframes tw{0%{opacity:.95}50%{opacity:.2}100%{opacity:.95}}
+.blink{animation:blink 1s steps(1,end) infinite}
+@keyframes blink{0%{opacity:1}50%{opacity:0}100%{opacity:1}}
+@keyframes ln0{0%,4.0%{opacity:0}4.5%,95%{opacity:1}100%{opacity:0}}
+@keyframes ln1{0%,10.5%{opacity:0}11.0%,95%{opacity:1}100%{opacity:0}}
+@keyframes ln2{0%,17.0%{opacity:0}17.5%,95%{opacity:1}100%{opacity:0}}
+@keyframes ln3{0%,23.5%{opacity:0}24.0%,95%{opacity:1}100%{opacity:0}}
+@keyframes ln4{0%,30.0%{opacity:0}30.5%,95%{opacity:1}100%{opacity:0}}
+@keyframes ln5{0%,36.5%{opacity:0}37.0%,95%{opacity:1}100%{opacity:0}}
+@keyframes ln6{0%,43.0%{opacity:0}43.5%,95%{opacity:1}100%{opacity:0}}
+@keyframes ln7{0%,49.5%{opacity:0}50.0%,95%{opacity:1}100%{opacity:0}}
+@keyframes ln8{0%,56.0%{opacity:0}56.5%,95%{opacity:1}100%{opacity:0}}
+@keyframes ln9{0%,62.5%{opacity:0}63.0%,95%{opacity:1}100%{opacity:0}}
+</style>
+<rect width="960" height="350" fill="#0d1021"/><rect x="10" y="10" width="940" height="330" fill="#05060f" stroke="#4a5380" stroke-width="4"/><rect x="14" y="14" width="932" height="28" fill="#161b3d"/><rect x="26" y="22" width="12" height="12" fill="#ff4d5e"/><rect x="46" y="22" width="12" height="12" fill="#ffd23f"/><rect x="66" y="22" width="12" height="12" fill="#3ddc84"/><text x="480" y="33" font-size="13" fill="#aab3d6" text-anchor="middle">seo-geo-guard — real output, examples/broken</text><text x="30" y="74" font-size="15" xml:space="preserve" style="animation:ln0 12s steps(1,end) infinite" opacity="0"><tspan fill="#e7ecff">$ seo-geo-guard skills/seo-geo-guard/examples/broken --quiet</tspan></text><text x="30" y="98" font-size="15" xml:space="preserve" style="animation:ln1 12s steps(1,end) infinite" opacity="0"><tspan> </tspan><tspan fill="#ff4d5e" font-weight="700">FATAL</tspan><tspan fill="#c9d1f5">  AI crawlers allowed  — Blocked: GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, ...</tspan></text><text x="30" y="122" font-size="15" xml:space="preserve" style="animation:ln2 12s steps(1,end) infinite" opacity="0"><tspan>  </tspan><tspan fill="#ff9f43" font-weight="700">FAIL</tspan><tspan fill="#c9d1f5">  Sitemap declared in robots.txt  — No Sitemap: line.</tspan></text><text x="30" y="146" font-size="15" xml:space="preserve" style="animation:ln3 12s steps(1,end) infinite" opacity="0"><tspan>  </tspan><tspan fill="#ff9f43" font-weight="700">FAIL</tspan><tspan fill="#c9d1f5">  sitemap.xml exists  — No sitemap.xml found.</tspan></text><text x="30" y="170" font-size="15" xml:space="preserve" style="animation:ln4 12s steps(1,end) infinite" opacity="0"><tspan>  </tspan><tspan fill="#ff9f43" font-weight="700">FAIL</tspan><tspan fill="#c9d1f5">  Title tag length  — /index.html: 4 chars — "Home"</tspan></text><text x="30" y="194" font-size="15" xml:space="preserve" style="animation:ln5 12s steps(1,end) infinite" opacity="0"><tspan>  </tspan><tspan fill="#ff9f43" font-weight="700">FAIL</tspan><tspan fill="#c9d1f5">  Exactly one H1  — /index.html has 2 H1s.</tspan></text><text x="30" y="218" font-size="15" xml:space="preserve" style="animation:ln6 12s steps(1,end) infinite" opacity="0"><tspan>  </tspan><tspan fill="#ff9f43" font-weight="700">FAIL</tspan><tspan fill="#c9d1f5">  Answer-first opening  — /index.html: first paragraph is 100 words.</tspan></text><text x="30" y="242" font-size="15" xml:space="preserve" style="animation:ln7 12s steps(1,end) infinite" opacity="0"><tspan> </tspan><tspan fill="#ff4d5e" font-weight="700">FATAL</tspan><tspan fill="#c9d1f5">  Indexable  — /pricing.html is marked noindex.</tspan></text><text x="30" y="266" font-size="15" xml:space="preserve" style="animation:ln8 12s steps(1,end) infinite" opacity="0"><tspan fill="#ffd23f">score 24/100 · 6/35 checks passed · 2 fatal, 13 major, 11 minor, 3 info</tspan></text><text x="30" y="290" font-size="15" xml:space="preserve" style="animation:ln9 12s steps(1,end) infinite" opacity="0"><tspan fill="#ff4d5e">verdict: INELIGIBLE — fatal issues mean AI engines cannot reach or parse you.</tspan></text><rect x="30" y="302" width="9" height="16" fill="#3ddc84" class="blink"/>
+</svg>

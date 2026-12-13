@@ -1,7 +1,7 @@
 {
   "name": "seo-geo-guard",
-  "version": "1.1.0",
-  "description": "Deterministic SEO + GEO eligibility auditor for the AI-search era. 26 checks for crawler access, extractability, structured data and entity consistency. Zero dependencies, works as a Claude Code plugin or a plain CLI.",
+  "version": "2.1.0",
+  "description": "Deterministic SEO + GEO eligibility auditor for the AI-search era. 27 checks for crawler access, extractability, structured data and entity consistency. Zero dependencies, works as a Claude Code plugin or a plain CLI.",
   "author": "TheSPX (https://github.com/TheSPX)",
   "license": "MIT",
   "homepage": "https://github.com/TheSPX/seo-geo-guard",
@@ -24,6 +24,10 @@
     "seo-geo-guard": "./skills/seo-geo-guard/scripts/audit.mjs"
   },
   "files": [
+    ".claude-plugin",
+    "assets",
+    "commands",
+    "hooks",
     "skills",
     "README.md",
     "LICENSE",
@@ -33,6 +37,8 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test test/unit.test.mjs test/integration.test.mjs"
+    "lint": "node scripts/check-syntax.mjs",
+    "test": "node --test test/unit.test.mjs test/integration.test.mjs test/meta.test.mjs",
+    "pack:check": "npm pack --dry-run --json"
   }
 }

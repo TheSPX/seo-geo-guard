@@ -20,8 +20,30 @@ jobs:
           node-version: ${{ matrix.node }}
 
       # Zero dependencies: no install step, nothing to cache.
+      - name: lint (syntax + JSON)
+        run: node scripts/check-syntax.mjs
+
+      # Includes test/meta.test.mjs: version drift, rule counts, packaging.
       - name: run tests
-        run: node --test test/unit.test.mjs test/integration.test.mjs
+        run: node --test test/unit.test.mjs test/integration.test.mjs test/meta.test.mjs
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # The published tarball must contain the whole plugin, not just the CLI.
+      - name: tarball contains the plugin
+        run: |
+          npm pack --dry-run --json > pack.json
+          for f in .claude-plugin/plugin.json hooks/hook.mjs hooks/hooks.json commands/seo.md skills/seo-geo-guard/SKILL.md skills/seo-geo-guard/scripts/audit.mjs; do
+            grep -q "\"path\": \"$f\"" pack.json || { echo "missing from tarball: $f"; exit 1; }
+          done
+          echo "tarball ok"
 
   examples:
     runs-on: ubuntu-latest

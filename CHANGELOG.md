@@ -4,6 +4,40 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] — 2026-12-13
+
+### Added
+
+- **`RULES` catalogue** exported from `audit.mjs` as the single source of truth for
+  the 27 rules. Tests assert that every emitted check id is registered, that every
+  rule is documented in `references/checks.md`, and that every rule count quoted in
+  the docs matches.
+- **Fetch diagnostics in URL mode.** Network errors, timeouts, 5xx responses and
+  oversize bodies are reported as `warnings` (stderr, and a `warnings` array in
+  `--json`) instead of being indistinguishable from a missing file.
+- **5 MB body cap** per fetched resource in URL mode.
+- `npm run lint` (syntax check of every `.mjs`, parse check of every `.json`) and
+  `npm run pack:check` (dry-run of the published tarball).
+- Tests: version-drift guard, rule-count guard, packaging guard, robots.txt edge
+  cases (shared groups, case-insensitivity, partial and empty `Disallow`),
+  truncated JSON-LD, and URL-mode warning behaviour.
+- Pixel-art animated README.
+
+### Changed
+
+- The CLI no longer calls `process.exit()`; `main()` returns the exit code, so piped
+  `--json` / `--sarif` output is flushed before the process ends.
+- The `localhost` to `127.0.0.1` normalisation now rewrites the parsed hostname, not
+  any `//localhost` substring.
+- `package.json` `files` now includes `.claude-plugin`, `hooks` and `commands`, so the
+  published package contains the whole plugin.
+- Rule count corrected to 27 everywhere (docs previously said 26 and 28).
+- CI: syntax lint, version and packaging checks, plus the new test file.
+
+### Removed
+
+- `.tmp-test/` scratch files that had been committed by mistake (now git-ignored).
+
 ## [1.1.0] — 2026-11-12
 
 ### Added

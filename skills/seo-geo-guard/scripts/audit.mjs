@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * seo-geo-guard / audit.mjs — v1.1.0
+ * seo-geo-guard / audit.mjs — v2.1.0
  *
  * Deterministic SEO + GEO eligibility audit. Zero dependencies. Node 18+.
  *
@@ -39,11 +39,24 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const VERSION = '1.1.0';
+const VERSION = '2.1.0';
 const TOOL_URI = 'https://github.com/TheSPX/seo-geo-guard';
 const BASELINE_FILE = '.geo-guard-baseline.json';
 const CONFIG_FILE = 'geo-guard.config.json';
 const FETCH_TIMEOUT_MS = 15000;
+const MAX_BODY_BYTES = 5 * 1024 * 1024; // refuse to buffer anything larger when crawling a URL
+
+/* Single source of truth for the rule catalogue. Per-page rules are emitted as
+ * `<rule>:<page>`; the tests assert that every emitted id is listed here and
+ * that the counts quoted in the docs match this list. */
+const RULES = [
+  'access.robots', 'access.ai-bots', 'access.sitemap-declared', 'access.sitemap',
+  'access.sitemap-lastmod', 'access.llms-txt',
+  'page.title', 'page.desc', 'page.noindex', 'page.canonical', 'page.lang', 'page.h1',
+  'page.questions', 'page.answer-first', 'page.chunking', 'page.evidence', 'page.citations',
+  'page.alt', 'page.og', 'page.schema', 'page.ssr', 'page.dates', 'page.thin',
+  'site.dup-titles', 'site.entity-name', 'site.org-schema', 'site.sameAs',
+];
 
 const SEV = { fatal: 40, major: 20, minor: 8, info: 2 };
 const AI_CRAWLERS = [
@@ -304,9 +317,12 @@ async function loadFromDir(dir) {
 
 async function loadFromUrl(base) {
   // Node's fetch prefers ::1 for "localhost" while many dev servers bind IPv4
-  // only. Normalising avoids a silent ECONNREFUSED that looks like an empty site.
-  const root = base.replace(/\/$/, '').replace('//localhost', '//127.0.0.1');
-  const baseOrigin = new URL(root).origin;
+  // only. Normalising the hostname avoids a silent ECONNREFUSED that looks like
+  // an empty site. Done on the parsed URL so paths and queries are never touched.
+  const parsedBase = new URL(base);
+  if (parsedBase.hostname === 'localhost') parsedBase.hostname = '127.0.0.1';
+  const root = parsedBase.href.replace(/\/$/, '');
+  const baseOrigin = parsedBase.origin;
   // A production sitemap points at the live host. When auditing a dev server or
   // preview deploy, rewrite those locs onto the host we were actually given.
   const localise = (u) => {
@@ -317,14 +333,34 @@ async function loadFromUrl(base) {
       return u;
     }
   };
+  // Distinguish "the file is not there" (404 is a normal finding) from "we could
+  // not talk to the host" (network error, 5xx, oversize body) -- the latter would
+  // otherwise masquerade as a site with no robots.txt and no pages.
+  const warnings = [];
   const get = async (u) => {
     try {
       const r = await fetch(u, {
         headers: { 'user-agent': `seo-geo-guard/${VERSION}` },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
-      return r.ok ? await r.text() : null;
-    } catch {
+      if (!r.ok) {
+        if (r.status !== 404 && r.status !== 410) warnings.push(`${u} -> HTTP ${r.status}`);
+        return null;
+      }
+      const declared = Number(r.headers.get('content-length'));
+      if (declared > MAX_BODY_BYTES) {
+        warnings.push(`${u} -> skipped, body larger than ${MAX_BODY_BYTES} bytes`);
+        return null;
+      }
+      const text = await r.text();
+      if (text.length > MAX_BODY_BYTES) {
+        warnings.push(`${u} -> skipped, body larger than ${MAX_BODY_BYTES} bytes`);
+        return null;
+      }
+      return text;
+    } catch (err) {
+      const cause = err?.cause?.code || err?.name || 'error';
+      warnings.push(`${u} -> ${cause === 'TimeoutError' ? 'timed out' : `unreachable (${cause})`}`);
       return null;
     }
   };
@@ -348,7 +384,7 @@ async function loadFromUrl(base) {
     const html = await get(u);
     return html ? { url: u, file: u, html } : null;
   }));
-  return { mode: 'url', pages: fetched.filter(Boolean), robots, sitemap, llmsTxt };
+  return { mode: 'url', pages: fetched.filter(Boolean), robots, sitemap, llmsTxt, warnings };
 }
 
 /* ------------------------------------------------------------------ audit */
@@ -993,9 +1029,9 @@ async function main() {
     version: args.includes('--version') || args.includes('-v'),
   };
 
-  if (opts.help) { printHelp(); return; }
-  if (opts.version) { console.log(`seo-geo-guard ${VERSION}`); return; }
-  if (!opts.target) { printHelp(); process.exitCode = 1; return; }
+  if (opts.help) { printHelp(); return 0; }
+  if (opts.version) { console.log(`seo-geo-guard ${VERSION}`); return 0; }
+  if (!opts.target) { printHelp(); return 1; }
 
   const inputTarget = opts.target;
   const isUrl = /^https?:\/\//i.test(opts.target);
@@ -1003,12 +1039,12 @@ async function main() {
     const s = await stat(opts.target).catch(() => null);
     if (!s || !s.isDirectory()) {
       console.error(`not a directory or URL: ${opts.target}`);
-      process.exit(1);
+      return 1;
     }
     const resolved = await resolveTarget(opts.target);
     if (resolved.error) {
       console.error(resolved.error);
-      process.exit(1);
+      return 1;
     }
     if (resolved.note && !opts.json && !opts.quiet) console.log(resolved.note + '\n');
     opts.target = resolved.dir;
@@ -1041,7 +1077,7 @@ async function main() {
   let baselineState = null;
   if (opts.baseline) {
     await writeBaseline(sum);
-    process.exit(0);
+    return 0;
   }
   const baseline = await readBaseline();
   if (baseline) {
@@ -1061,10 +1097,16 @@ async function main() {
         ? { known: baselineState.knownFailures.length, new: baselineState.newFailures.length }
         : null,
       config: loadedCfg ? { file: path.basename(loadedCfg.path), ignoredChecks, ignoredPages } : null,
+      warnings: site.warnings || [],
       results,
     }, null, 2));
   } else {
     printReport(site, sum, baselineState);
+  }
+  // Fetch problems go to stderr in every output mode so stdout stays parseable.
+  for (const w of site.warnings || []) console.error(`warning: ${w}`);
+  if (site.warnings?.length && !site.pages.length) {
+    console.error('warning: no page could be fetched -- the findings above reflect an unreachable host, not the site itself');
   }
 
   if (opts.sarif) {
@@ -1077,7 +1119,7 @@ async function main() {
   const failOn = opts.failOn || (baselineState ? 'new' : 'all');
   if (failOn !== 'new' && failOn !== 'all') {
     console.error(`invalid --fail-on value: ${failOn} (use new|all)`);
-    process.exit(1);
+    return 1;
   }
 
   const activeFailures = failOn === 'new' && baselineState ? baselineState.newFailures : sum.failures;
@@ -1088,29 +1130,32 @@ async function main() {
       .filter((r) => r.severity === 'fatal' || r.severity === 'major')
       .map((r) => `${r.severity.toUpperCase()}${r.known ? ' (known)' : ''}: ${r.title} — ${r.detail}${r.fix ? `\n  fix: ${r.fix}` : ''}`);
     console.error('\nseo-geo-guard blocked this change — SEO/GEO eligibility failures:\n' + lines.join('\n'));
-    process.exit(2);
+    return 2;
   }
 
   if (failOn === 'new' && baselineState) {
-    if (baselineState.newFailures.length > 0) process.exit(1);
-    process.exit(0);
+    return baselineState.newFailures.length > 0 ? 1 : 0;
   }
 
-  if (sum.score < opts.minScore) process.exit(1);
-  process.exit(0);
+  return sum.score < opts.minScore ? 1 : 0;
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
-  main().catch((err) => {
-    console.error(String(err?.message || err));
-    process.exit(1);
-  });
+  // Set exitCode instead of calling process.exit(): piped stdout (--json,
+  // --sarif) is then flushed before the process ends rather than truncated.
+  main().then(
+    (code) => { process.exitCode = code ?? 0; },
+    (err) => {
+      console.error(String(err?.message || err));
+      process.exitCode = 1;
+    },
+  );
 }
 
 /* Exposed for the test suite. Importing this module never runs the audit. */
 export {
-  VERSION, SEV, AI_CRAWLERS, FRAMEWORKS,
+  VERSION, RULES, SEV, AI_CRAWLERS, FRAMEWORKS,
   decodeEntities, visibleText, words, paragraphs, headings, meta, title, linkTag,
   jsonLd, jsonLdTypes, isQuestion, findOrgName,
   parseRobots, botBlocked, walk, findRootFile,

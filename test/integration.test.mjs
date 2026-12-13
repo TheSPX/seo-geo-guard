@@ -232,6 +232,36 @@ test('URL mode on a dead server fails cleanly without crashing', async () => {
   assert.ok(j.bySeverity.fatal >= 1, 'no reachable pages must be a fatal finding');
 });
 
+test('URL mode reports why a host failed instead of looking like an empty site', async () => {
+  const r = await runAsync(['http://127.0.0.1:1/', '--json']);
+  assert.match(r.stderr, /unreachable|timed out/);
+  assert.match(r.stderr, /no page could be fetched/);
+  assert.ok(JSON.parse(r.stdout).warnings.length >= 1);
+});
+
+test('URL mode surfaces a 5xx on robots.txt as a warning, not a missing file', async () => {
+  const fixedIndex = readFileSync(path.join(FIXED, 'index.html'));
+  const server = createServer((req, res) => {
+    if (req.url === '/robots.txt') { res.writeHead(503); res.end(); return; }
+    if (req.url === '/' || req.url === '/index.html') { res.writeHead(200); res.end(fixedIndex); return; }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const r = await runAsync([`http://127.0.0.1:${server.address().port}`, '--json']);
+    assert.match(r.stderr, /robots.txt -> HTTP 503/);
+    assert.doesNotMatch(r.stderr, /sitemap.xml -> HTTP/, '404 is a finding, not a warning');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('large --json output is not truncated when piped', () => {
+  const r = run([BROKEN, '--json']);
+  assert.doesNotThrow(() => JSON.parse(r.stdout));
+  assert.equal(r.status, 1);
+});
+
 /* ------------------------------------------------------- hook wrapper */
 
 test('hook wrapper exits 0 on a non-web project and 2 on a fatal site', () => {
